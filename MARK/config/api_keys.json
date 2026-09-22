@@ -1,0 +1,9 @@
+{
+    "gemini_api_key": "",
+    "os_system": "windows",
+    "camera_index": 0,
+    "morning_brief_enabled": false,
+    "wake_word_enabled": false,
+    "input_device": "Headset (JBL Wave Beam 2)",
+    "output_device": "Headphones (JBL Wave Beam 2)"
+}
