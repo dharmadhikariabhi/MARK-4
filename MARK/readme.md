@@ -150,6 +150,11 @@ All prompt wording lives in `core/prompt.txt` with `{tokens}` the app fills in �
 * Asking JARVIS to look at the screen produced **two different answers** — the flow made it speak once *before* the image arrived, so it improvised, and again after. The frame is now attached to the same exchange as its tool result: one turn, one answer, one fewer round trip.
 * Screen captures were **unlabelled**, so a screenshot of this app — which has a face in the middle of it — could be read as a photo of the user. Images now carry their source.
 * On a non-UTF-8 console (cp1254, cp1251, cp932…) the emoji in the status lines **crashed the session on startup**. Streams are reconfigured at launch, so it starts the same way in every locale.
+* Answering the instant JARVIS stopped talking **lost the first words of the reply**. The echo tail only trusts a block that is spectrally *not* the sound it just played, and until the room had been measured — which takes a couple of replies, because the guard is never consulted outside a tail — it dropped everything, including a person. The warm-up now judges against a bar taken from the module's own measurements instead of refusing to judge at all, so an immediate answer survives from the first exchange while our own echo is still dropped.
+* **Pressing INTERRUPT between replies threw away the next answer.** The user-interrupt flag tells the receive loop to discard audio, and it was being armed even when nothing was playing, so the *following* turn came back silent: the assistant looked as though it had not heard the question. There is nothing to stop when nothing is playing, and that case now does nothing.
+* A microphone block the send queue refused was **dropped without a word** — `put_nowait()` raising inside a `call_soon_threadsafe` callback has nowhere to be caught. Blocks the queue refuses are now counted and reported, so a session backing up says so instead of going quietly deaf.
+* Opening the saved microphone **blocked the event loop** it was there to feed: the picker proves each candidate device by opening it, and that ran on the same thread as playback and the socket. Both device lookups now happen off the loop, and the startup prefetch can no longer be run twice in parallel — which had two enumerations taking the same endpoints from each other.
+* A chosen device that opens to **digital silence** now says so. Five seconds of a completely dead input names the device in the log; a quiet room does not, because the test reads the raw level rather than the display scale that bottoms out at the noise floor.
 * The HUD kept rendering the avatar **while the window was hidden or minimised**. It now stops, and resumes mid-motion rather than snapping.
 * Activity-log lines were fixed amber and ignored the theme; they now follow the accent colour.
 * Dependencies had no upper bounds, so the next major release of any of them would break every fresh clone. The load-bearing ones are now capped.
@@ -340,6 +345,10 @@ Mark LIV/
 │   ├── code_helper.py        # Code review and generation
 │   ├── dev_agent.py          # Developer task agent
 │   └── desktop.py            # Desktop and taskbar control
+├── tools/
+│   ├── listen_doctor.py      # Measures the microphone path on the machine that cannot hear you
+│   ├── test_echo_guard.py    # Regression test for the echo tail — plain python, no pytest
+│   └── LISTENING_AUDIT.md    # What was wrong in the listening path, and the evidence
 ├── memory/
 │   ├── memory_manager.py     # Load/save long_term.json — sessions, monitors, identity
 │   ├── config_manager.py     # api_keys.json access — key, OS, name, voice, colour, toggles

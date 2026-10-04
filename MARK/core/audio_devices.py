@@ -36,6 +36,8 @@ DEFAULT_VALUE = ""
 
 _cache: dict[str, list[str]] | None = None
 _cache_lock = threading.Lock()
+# One enumeration at a time, process-wide. See _query_cached().
+_query_lock = threading.Lock()
 
 # Which host API each direction settled on, so resolve() opens the same endpoint
 # the picker listed. Filled in by _query().
@@ -319,30 +321,44 @@ def _query() -> dict[str, list[str]]:
     return out
 
 
-def prefetch() -> None:
-    """Warm the cache on a background thread. Called once at startup so the
-    settings drawer never pays for enumeration on the Qt thread."""
-    def _work():
-        global _cache
+def _query_cached(refresh: bool = False) -> dict[str, list[str]]:
+    """The device list — enumerated at most once per rate change.
+
+    Two callers routinely want this at the same moment: the startup prefetch and
+    a resolve() that lost the race with it. Running both is not merely wasteful.
+    Every candidate is verified by OPENING it, so two enumerations in parallel
+    take the same endpoints from each other — and the loser then reports a
+    perfectly good microphone or speaker as unusable, which is the kind of
+    failure that shows up as "it picked the wrong device" on one launch and not
+    the next. One lock; the second caller gets the first caller's answer.
+    """
+    global _cache
+    with _cache_lock:
+        if _cache is not None and not refresh:
+            return _cache
+    with _query_lock:
+        with _cache_lock:
+            if _cache is not None and not refresh:      # landed while we waited
+                return _cache
         result = _query()
         with _cache_lock:
             _cache = result
         print(f"[Audio] {len(result['input'])} input / "
               f"{len(result['output'])} output devices found")
-    threading.Thread(target=_work, daemon=True, name="audio-devices").start()
+        return result
+
+
+def prefetch() -> None:
+    """Warm the cache on a background thread. Called once at startup so the
+    settings drawer never pays for enumeration on the Qt thread."""
+    threading.Thread(target=_query_cached, daemon=True,
+                     name="audio-devices").start()
 
 
 def list_devices(kind: str, refresh: bool = False) -> list[str]:
     """Device names for 'input' or 'output'. Falls back to a synchronous query
     if the prefetch has not landed yet — correctness over the cache."""
-    global _cache
-    with _cache_lock:
-        cached = None if refresh else _cache
-    if cached is None:
-        cached = _query()
-        with _cache_lock:
-            _cache = cached
-    return list(cached.get(kind, []))
+    return list(_query_cached(refresh).get(kind, []))
 
 
 def resolve(name: str, kind: str):

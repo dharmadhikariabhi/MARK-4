@@ -79,6 +79,12 @@ _MIN_USER = 0.15      # never call anything below this a voice
 _HEAD_Q = 97          # percentile of observed echo the threshold must clear
 _HEAD_MULT = 1.15     # ...with this much headroom above it
 
+# The bar used while the room is still being measured. This is the one place
+# where the echo tail can drop a user's words before the guard has learned
+# anything, so the number is chosen from the table above rather than tuned:
+# above every echo p99 the module has recorded, below a distinct voice.
+_WARMUP_MIN_USER = 0.23
+
 # Above this echo floor, content separates the two poorly. Loudness cannot
 # rescue it — in exactly those rooms the echo already saturates the level meter,
 # so a level test can never be passed. Time can: echo wobbles around its median
@@ -169,6 +175,15 @@ class EchoGuard:
         return _BLOCKS_NORMAL if self.reliable else _BLOCKS_NOISY
 
     @property
+    def warming(self) -> bool:
+        """True while this room's own echo is still being measured.
+
+        The guard is only ever consulted inside the echo tail (see main.py), and
+        a tail lasts a few blocks, so this stays true across the first turns of a
+        session — which is exactly when the answer below matters."""
+        return len(self._residuals) < _WARMUP
+
+    @property
     def last_similarity(self) -> float:
         """1.0 = fully explained by our own output, 0.0 = nothing to do with it."""
         return self._last_sim
@@ -254,7 +269,27 @@ class EchoGuard:
             # thing it is watching for.
             warming = len(self._residuals) < _WARMUP
             thr = self.threshold
-            speech = (not warming) and best_res >= thr
+            if warming:
+                # Still measuring the room, so there is no learned bar to judge
+                # against yet — and a bar guessed low is how an assistant ends up
+                # answering its own echo. But returning False unconditionally is
+                # wrong too, and it was: the guard is consulted only inside the
+                # echo tail, the tail lasts a fraction of a second, and a fresh
+                # session does not see enough of them to warm up before the user
+                # answers — so for the first turn or two, replying the instant
+                # JARVIS stopped talking had its opening words silently dropped.
+                # Nothing in the app said so; the words simply were not there.
+                #
+                # During warm-up a block therefore still has to clear the same
+                # spectral test, at a bar taken from the measurements above: high
+                # enough that no echo this module has recorded reaches it (echo
+                # p99 tops out at 0.31 in the worst room it was measured in, and
+                # sits at 0.09-0.13 in the ordinary ones), and low enough that a
+                # distinct voice clears it even in a quiet room (0.28). Below it,
+                # ambiguity still resolves to "our echo" — the safe direction.
+                speech = best_res >= max(thr, _WARMUP_MIN_USER)
+            else:
+                speech = best_res >= thr
 
             if speech:
                 self._run += 1

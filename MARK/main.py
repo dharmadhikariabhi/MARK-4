@@ -109,6 +109,23 @@ _LEVEL_FLOOR = 60.0
 _LEVEL_FULL  = 2600.0
 
 
+def _pcm_rms(samples) -> float:
+    """Raw RMS of a block in int16 LSBs — the unmapped companion to _pcm_level.
+
+    The 0..1 level scale bottoms out at the noise floor on purpose, so it cannot
+    tell a quiet room from a device delivering nothing at all: both read 0.0.
+    The raw figure can, and that is the difference between a microphone that is
+    working and a mute switch someone forgot — see _mic_sanity_check.
+    """
+    try:
+        x = np.asarray(samples, dtype=np.float32)
+        if x.size == 0:
+            return 0.0
+        return float(np.sqrt(np.mean(x * x)))
+    except Exception:
+        return 0.0
+
+
 def _pcm_level(samples) -> float:
     """Map a block of int16 PCM samples to a 0.0–1.0 loudness level for the HUD
     waveform. Returns 0.0 on empty/invalid input so it can never raise."""
@@ -561,6 +578,14 @@ class JarvisLive:
         # guessed; see _play_audio.
         self._out_latency          = 0.20    # seconds, replaced with the real value
         self._tail_until           = 0.0     # monotonic time the echo tail expires
+        # Diagnostics for the microphone path. _mic_rms is the loudest RAW level
+        # the device has delivered since it opened, in int16 LSBs — the only
+        # figure that separates a quiet room from a dead input, and what
+        # _mic_sanity_check reads. _mic_dropped counts blocks the send queue
+        # refused, which is otherwise a perfectly silent way for the assistant
+        # to stop hearing you.
+        self._mic_rms              = 0.0
+        self._mic_dropped          = 0
         # Wall-clock time at which the audio written next will begin to sound.
         # The mouth is scheduled against this, never against "now": batches are
         # handed to the device far faster than they play, so "now" ran the lips
@@ -911,9 +936,32 @@ class JarvisLive:
         except Exception:
             pass
 
-    def interrupt(self) -> None:
-        """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
-        self._interrupted = True
+    def interrupt(self, quiet: bool = False) -> None:
+        """Stop JARVIS mid-speech: drain queued audio and open the mic again.
+
+        `quiet=True` is the internal caller — the server telling us it cut its
+        own generation off. The user's button keeps its log line; the model
+        doing it is not news.
+
+        The `_interrupted` flag makes the receive loop DISCARD the audio of
+        whichever turn ends next, so arming it when nothing is in flight —
+        pressing INTERRUPT (or ESC) between replies — threw away the whole of the
+        next answer, silently: JARVIS would appear not to have heard the next
+        question at all. There is nothing to stop when nothing is playing, so
+        that case is now a no-op on the flag and only tidies the mouth up.
+        """
+        in_flight = self._is_speaking or bool(
+            self.audio_in_queue and not self.audio_in_queue.empty())
+
+        self._interrupted = bool(in_flight)
+
+        if not in_flight:
+            self._visemes.reset()
+            self._play_cursor = 0.0
+            if not quiet:
+                self.ui.write_log("SYS: Nothing playing.")
+            return
+
         q = self.audio_in_queue
         if q:
             drained = 0
@@ -931,7 +979,34 @@ class JarvisLive:
         self._play_cursor = 0.0     # next batch starts a fresh timeline
         if self._turn_done_event:
             self._turn_done_event.clear()
-        self.ui.write_log("SYS: Interrupted — listening...")
+        if not quiet:
+            self.ui.write_log("SYS: Interrupted — listening...")
+
+    def _post_mic(self, data: bytes) -> None:
+        """Hand one block of microphone audio to the send queue.
+
+        Runs on the event-loop thread, never on the audio thread. The queue is
+        deep on purpose (200 blocks ≈ 12 s) so it only fills when the session has
+        genuinely stopped consuming it — a send stalled behind a reconnect. That
+        is precisely when the user needs to be told why nothing is being heard,
+        and `put_nowait()` raising inside a `call_soon_threadsafe` callback is
+        invisible: nothing catches it and the block vanishes. Counted and said
+        out loud instead, at a rate that cannot flood the log.
+        """
+        try:
+            self.out_queue.put_nowait({"data": data, "mime_type": "audio/pcm"})
+        except asyncio.QueueFull:
+            self._mic_dropped += 1
+            if self._mic_dropped in (1, 50) or self._mic_dropped % 500 == 0:
+                print(f"[JARVIS] ⚠️  Mic backlog — {self._mic_dropped} blocks "
+                      f"dropped (send queue full)")
+                if self._mic_dropped == 1:
+                    self.ui.write_log(
+                        "SYS: Audio is backing up — some of what you say may be "
+                        "missed. It clears itself when the connection recovers."
+                    )
+        except Exception as e:
+            print(f"[JARVIS] ⚠️  Mic block dropped: {e}")
 
     def speak(self, text: str):
         if not self._loop or not self.session:
@@ -1298,6 +1373,17 @@ class JarvisLive:
         loop = asyncio.get_event_loop()
 
         def callback(indata, frames, time_info, status):
+            # ── Level, before any gate ───────────────────────────────────────
+            # Measured first because it describes the DEVICE, not the decision:
+            # how loud this microphone is running, tracked whether or not the
+            # block is streamed anywhere. Both figures are kept — the mapped one
+            # the HUD and the echo guard use, the raw one that can tell a silent
+            # room from a dead input (see _pcm_rms).
+            _lvl = _pcm_level(indata)
+            _rms = _pcm_rms(indata)
+            if _rms > self._mic_rms:
+                self._mic_rms = _rms
+
             # ── Wake-word gate ───────────────────────────────────────────────
             # While asleep, the mic audio NEVER goes to Gemini (nothing is
             # streamed, so JARVIS can't respond to speech not addressed to it and
@@ -1342,7 +1428,7 @@ class JarvisLive:
             if self._tail_active():
                 try:
                     if not self._echo.is_user_speech(
-                            indata, SEND_SAMPLE_RATE, _pcm_level(indata)):
+                            indata, SEND_SAMPLE_RATE, _lvl):
                         return
                     self._tail_until = 0.0      # a real voice ends the tail early
                 except Exception:
@@ -1358,16 +1444,15 @@ class JarvisLive:
                 return
 
             if not self.ui.muted and not self._phone_active:
-                data = indata.tobytes()
-                loop.call_soon_threadsafe(
-                    self.out_queue.put_nowait,
-                    {"data": data, "mime_type": "audio/pcm"}
-                )
+                # Posting, not putting: the queue write has to happen on the
+                # loop thread so its failure has somewhere to be reported. See
+                # _post_mic.
+                loop.call_soon_threadsafe(self._post_mic, indata.tobytes())
                 # Feed the live mic level to the HUD so the waveform reacts to
                 # the user's actual voice while listening. Purely cosmetic — any
                 # failure here must never disturb the mic.
                 try:
-                    self.ui.set_audio_level(_pcm_level(indata))
+                    self.ui.set_audio_level(_lvl)
                 except Exception:
                     pass
 
@@ -1386,8 +1471,18 @@ class JarvisLive:
             # for a saved device that is no longer present — so a headset
             # unplugged since the last run falls back to the built-in mic
             # instead of raising on startup and taking the session with it.
+            #
+            # Off the event loop, deliberately. resolve() enumerates host APIs
+            # and OPENS each candidate device to prove it runs at 16 kHz — a few
+            # hundred milliseconds at best, seconds on a machine with many
+            # endpoints, and it can retrigger a full enumeration if the startup
+            # prefetch has not landed yet. This task shares the loop with
+            # playback and with the socket the microphone feeds, so doing that
+            # work here stalls the audio path it exists to open: the first thing
+            # the user says goes nowhere while the loop is blocked.
             _mic_name = get_input_device()
-            _mic_dev  = audio_devices.resolve(_mic_name, "input")
+            _mic_dev  = await loop.run_in_executor(
+                None, audio_devices.resolve, _mic_name, "input")
             if _mic_dev is not None:
                 print(f"[JARVIS] 🎤 Input device: {_mic_name}")
             try:
@@ -1407,11 +1502,56 @@ class JarvisLive:
 
             with _mic_stream:
                 print("[JARVIS] 🎤 Mic stream open")
-                while True:
-                    await asyncio.sleep(0.1)
+                # Owned by this stream: if the session reconnects mid-check, the
+                # stale task is cancelled rather than reporting on a microphone
+                # that is no longer open.
+                _check = asyncio.create_task(
+                    self._mic_sanity_check(_mic_name, _mic_dev))
+                try:
+                    while True:
+                        await asyncio.sleep(0.1)
+                finally:
+                    _check.cancel()
         except Exception as e:
             print(f"[JARVIS] ❌ Mic: {e}")
             raise
+
+    async def _mic_sanity_check(self, name: str, dev) -> None:
+        """Say it out loud when a microphone opens and hears nothing at all.
+
+        The hardest listening fault to notice is the one with no symptom. The
+        stream opens, blocks arrive on time, and every one of them is digital
+        silence — a mute switch on the headset, the app picking an endpoint the
+        OS has since re-routed, a laptop whose mic Windows has switched off in
+        Privacy settings. From inside the app that is indistinguishable from a
+        quiet user.
+
+        The test is therefore the RAW level, not the HUD's 0..1 one. A working
+        microphone in a silent room still returns its own noise floor — tens of
+        LSBs — while a dead one returns literal zeros; only the second is worth
+        reporting, and reporting the first would mean accusing a working
+        microphone every time the room happened to be quiet. A single block above
+        2 LSB (about -84 dBFS, well under anyone's noise floor) cancels it.
+        """
+        try:
+            for _ in range(50):               # 5 s, ~78 mic blocks
+                await asyncio.sleep(0.1)
+                if self._mic_rms > 2.0:
+                    print(f"[JARVIS] 🎤 Mic check: signal present "
+                          f"(peak RMS {self._mic_rms:.0f} LSB)")
+                    return
+            print(f"[JARVIS] ⚠️  Mic check: 5 s of digital silence — the input "
+                  f"delivered nothing at all (device index {dev})")
+            self.ui.write_log(
+                f"SYS: Microphone '{(name or 'system default')}' is open but its "
+                "input is dead silent. Check the headset's mute switch, that this "
+                "window is not muted (F4), and that Windows sound settings' INPUT "
+                "is this device."
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass                              # diagnostics must never cost a session
 
     async def _flush_pending_vision(self) -> bool:
         """Send a captured frame immediately after its tool response.
@@ -1516,6 +1656,16 @@ class JarvisLive:
                                 in_buf.append(txt)
                                 self._last_user_speech = time.monotonic()
 
+                        # The model cut its own generation off — that is what the
+                        # server means by `interrupted`. The client-side stop is
+                        # exactly the right response, minus the log line: playing
+                        # what is still queued would be speaking a sentence the
+                        # model has abandoned, and the speaking flag gates the
+                        # microphone, so leaving it set is how the assistant ends
+                        # up showing SPEAKING and hearing nothing.
+                        if getattr(sc, "interrupted", False):
+                            self.interrupt(quiet=True)
+
                         if sc.turn_complete:
                             if self._turn_done_event:
                                 self._turn_done_event.set()
@@ -1588,8 +1738,11 @@ class JarvisLive:
     async def _play_audio(self):
         print("[JARVIS] 🔊 Play started")
 
+        # Same reasoning as the microphone in _listen_audio: opening candidate
+        # devices to prove they work is real work, and the event loop is where
+        # the audio it is about to play actually flows.
         _spk_name = get_output_device()
-        _spk_dev  = audio_devices.resolve(_spk_name, "output")
+        _spk_dev  = await asyncio.to_thread(audio_devices.resolve, _spk_name, "output")
         if _spk_dev is not None:
             print(f"[JARVIS] 🔊 Output device: {_spk_name}")
 
