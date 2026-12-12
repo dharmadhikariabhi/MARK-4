@@ -105,47 +105,66 @@ def _is_safe_path(target: Path) -> bool:
     except Exception:
         return False
 
+def _win_shell_folder(reg_name: str, fallback_name: str) -> Path:
+    if _OS == "Windows":
+        try:
+            import winreg
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+            ) as key:
+                val, _ = winreg.QueryValueEx(key, reg_name)
+                expanded = Path(os.path.expandvars(val))
+                if expanded.exists():
+                    return expanded
+        except Exception:
+            pass
+        onedrive = Path.home() / "OneDrive" / fallback_name
+        if onedrive.exists():
+            return onedrive
+    return Path.home() / fallback_name
+
 def _get_desktop() -> Path:
     if _OS == "Linux":
         xdg = os.environ.get("XDG_DESKTOP_DIR", "")
         if xdg and Path(xdg).exists():
             return Path(xdg)
-    return Path.home() / "Desktop"
+    return _win_shell_folder("Desktop", "Desktop")
 
 def _get_downloads() -> Path:
     if _OS == "Linux":
         xdg = os.environ.get("XDG_DOWNLOAD_DIR", "")
         if xdg and Path(xdg).exists():
             return Path(xdg)
-    return Path.home() / "Downloads"
+    return _win_shell_folder("{374DE290-123F-4565-9164-39C4925E467B}", "Downloads")
 
 def _get_documents() -> Path:
     if _OS == "Linux":
         xdg = os.environ.get("XDG_DOCUMENTS_DIR", "")
         if xdg and Path(xdg).exists():
             return Path(xdg)
-    return Path.home() / "Documents"
+    return _win_shell_folder("Personal", "Documents")
 
 def _get_pictures() -> Path:
     if _OS == "Linux":
         xdg = os.environ.get("XDG_PICTURES_DIR", "")
         if xdg and Path(xdg).exists():
             return Path(xdg)
-    return Path.home() / "Pictures"
+    return _win_shell_folder("My Pictures", "Pictures")
 
 def _get_music() -> Path:
     if _OS == "Linux":
         xdg = os.environ.get("XDG_MUSIC_DIR", "")
         if xdg and Path(xdg).exists():
             return Path(xdg)
-    return Path.home() / "Music"
+    return _win_shell_folder("My Music", "Music")
 
 def _get_videos() -> Path:
     if _OS == "Linux":
         xdg = os.environ.get("XDG_VIDEOS_DIR", "")
         if xdg and Path(xdg).exists():
             return Path(xdg)
-    return Path.home() / "Videos"
+    return _win_shell_folder("My Video", "Videos")
 
 
 def _resolve_path(raw: str) -> Path:
@@ -243,7 +262,7 @@ def create_file(path: str, name: str = "", content: str = "") -> str:
         target.write_text(content, encoding="utf-8")
         push_undo(f"created {target.name}",
                   _undo_write(target, previous) if existed else _undo_create(target))
-        return f"File created: {target.name}"
+        return f"File created: {target}"
     except Exception as e:
         return f"Could not create file: {e}"
 
