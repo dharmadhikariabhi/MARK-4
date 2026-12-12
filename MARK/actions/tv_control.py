@@ -1,9 +1,14 @@
 import json
+import platform
 import shutil
 import subprocess
+import urllib.request
+import zipfile
 from pathlib import Path
 
-_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "tv_config.json"
+_BASE_DIR = Path(__file__).resolve().parent.parent
+_CONFIG_PATH = _BASE_DIR / "config" / "tv_config.json"
+_TOOLS_DIR = _BASE_DIR / "tools"
 
 _APP_PACKAGES = {
     "youtube": "com.google.android.youtube.tv",
@@ -48,12 +53,40 @@ def _save_ip(ip: str) -> None:
     _CONFIG_PATH.write_text(json.dumps({"ip": ip.strip()}, indent=2), encoding="utf-8")
 
 
-def _run_adb(args: list[str], timeout: int = 8) -> tuple[bool, str]:
+def _ensure_adb() -> str | None:
     adb = shutil.which("adb")
+    if adb:
+        return adb
+
+    exe_name = "adb.exe" if platform.system() == "Windows" else "adb"
+    local_adb = _TOOLS_DIR / "platform-tools" / exe_name
+    if local_adb.exists():
+        return str(local_adb)
+
+    if platform.system() != "Windows":
+        return None
+
+    try:
+        _TOOLS_DIR.mkdir(parents=True, exist_ok=True)
+        zip_path = _TOOLS_DIR / "platform-tools.zip"
+        url = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
+        urllib.request.urlretrieve(url, zip_path)
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            zf.extractall(_TOOLS_DIR)
+        zip_path.unlink(missing_ok=True)
+        if local_adb.exists():
+            return str(local_adb)
+    except Exception:
+        pass
+    return None
+
+
+def _run_adb(args: list[str], timeout: int = 8) -> tuple[bool, str]:
+    adb = _ensure_adb()
     if not adb:
         return False, (
-            "ADB (Android Debug Bridge) is not installed or not in PATH. "
-            "Install Android Platform Tools and add 'adb' to PATH."
+            "ADB could not be found or auto-downloaded. "
+            "Check your internet connection or install Android Platform Tools."
         )
     try:
         res = subprocess.run(
