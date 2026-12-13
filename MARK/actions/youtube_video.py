@@ -85,7 +85,12 @@ def _scrape_first_video_url(query: str) -> str | None:
     )
 
     try:
-        r    = requests.get(search_url, headers=HEADERS, timeout=10)
+        r = requests.get(
+            search_url,
+            headers=HEADERS,
+            cookies={"CONSENT": "YES+cb.20210328-17-p0.en+FX+667"},
+            timeout=10,
+        )
         html = r.text
 
         video_ids = re.findall(r'"videoId":"([A-Za-z0-9_-]{11})"', html)
@@ -98,7 +103,7 @@ def _scrape_first_video_url(query: str) -> str | None:
 
             if f'/shorts/{vid}' in html:
                 continue
-            return f"https://www.youtube.com/watch?v={vid}"
+            return f"https://www.youtube.com/watch?v={vid}&autoplay=1"
 
     except Exception as e:
         print(f"[YouTube] ⚠️ scrape_first_video_url failed: {e}")
