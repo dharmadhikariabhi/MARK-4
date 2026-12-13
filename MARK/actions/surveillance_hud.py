@@ -65,7 +65,7 @@ def _surveillance_loop() -> None:
             )
 
             cv2.imshow(win_name, frame)
-            key = cv2.waitKey(30) & 0xFF
+            key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), 27):
                 break
         except Exception as e:
