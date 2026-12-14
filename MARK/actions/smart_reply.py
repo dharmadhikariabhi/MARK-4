@@ -117,6 +117,7 @@ def run(parameters: dict, player=None, **kwargs) -> str:
 
 
 TOOL = {
+    "handler": run,
     "name": "smart_reply",
     "description": (
         "Read the message or email on screen and draft a smart reply. "

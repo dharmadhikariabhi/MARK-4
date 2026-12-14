@@ -170,6 +170,7 @@ def run(parameters: dict, player=None, **kwargs) -> str:
 
 
 TOOL = {
+    "handler": run,
     "name": "tv_control",
     "description": (
         "Control a Sony Google TV / Android TV over Wi-Fi using ADB. "

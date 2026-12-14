@@ -77,6 +77,7 @@ def run(parameters: dict, player=None, **kwargs) -> str:
 
 
 TOOL = {
+    "handler": run,
     "name": "screen_translator",
     "description": (
         "Capture the current screen, read all visible text, translate it into the "

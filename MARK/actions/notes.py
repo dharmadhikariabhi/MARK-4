@@ -92,6 +92,7 @@ def run(parameters: dict, player=None, **kwargs) -> str:
 
 
 TOOL = {
+    "handler": run,
     "name": "smart_notes",
     "description": (
         "Save and recall personal notes with date and time. "

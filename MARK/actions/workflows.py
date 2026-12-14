@@ -80,6 +80,7 @@ def run(parameters: dict, player=None, **kwargs) -> str:
 
 
 TOOL = {
+    "handler": run,
     "name": "workflows",
     "description": (
         "Activate multi-step JARVIS modes with one command: "

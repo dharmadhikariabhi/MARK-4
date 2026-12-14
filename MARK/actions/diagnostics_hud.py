@@ -60,6 +60,7 @@ def run(parameters: dict, player=None, **kwargs) -> str:
 
 
 TOOL = {
+    "handler": run,
     "name": "diagnostics_hud",
     "description": (
         "Run a full live system diagnostics scan (CPU, RAM, Disk, Battery, IP, Top Processes) "

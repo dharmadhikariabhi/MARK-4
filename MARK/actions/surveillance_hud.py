@@ -102,6 +102,7 @@ def run(parameters: dict, player=None, **kwargs) -> str:
 
 
 TOOL = {
+    "handler": run,
     "name": "surveillance_hud",
     "description": (
         "Start or stop JARVIS Live Surveillance HUD on the active screen/camera app. "

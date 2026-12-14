@@ -307,6 +307,7 @@ def run(parameters: dict, player=None, **kwargs) -> str:
 
 
 TOOL = {
+    "handler": run,
     "name": "maps_control",
     "description": (
         "ALWAYS use this tool (instead of web_search) when the user asks for nearby places "
