@@ -34,6 +34,18 @@ def _open_url(url: str) -> None:
 
 _HOLO_PATH = Path(__file__).resolve().parent.parent / "data" / "holo_map.html"
 _LAST_NEARBY_PATH = Path(__file__).resolve().parent.parent / "data" / "last_nearby.json"
+_LOC_PATH = Path(__file__).resolve().parent.parent / "config" / "location.json"
+
+
+def _get_approx_location() -> str:
+    if _LOC_PATH.exists():
+        try:
+            saved = json.loads(_LOC_PATH.read_text(encoding="utf-8")).get("location", "").strip()
+            if saved:
+                return saved
+        except Exception:
+            pass
+    return ""
 
 
 def _fetch_nearby_places(search_q: str, limit: int = 5) -> list[dict]:
@@ -228,6 +240,14 @@ def maps_control(
     mode = (mode or "driving").strip().lower()
     if mode not in ("driving", "walking", "transit", "bicycling"):
         mode = "driving"
+
+    if action == "set_location":
+        loc = (query or origin or destination).strip()
+        if not loc:
+            return "Please tell me your city or area name."
+        _LOC_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _LOC_PATH.write_text(json.dumps({"location": loc}, indent=2), encoding="utf-8")
+        return f"Saved your location as: {loc}. All nearby searches and routes will use this."
 
     if action == "search":
         if not query:
