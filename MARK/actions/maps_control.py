@@ -3,6 +3,7 @@ import os
 import platform
 import subprocess
 import urllib.request
+import webbrowser
 from pathlib import Path
 from urllib.parse import quote_plus
 
