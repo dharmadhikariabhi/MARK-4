@@ -282,9 +282,9 @@ def run(parameters: dict, player=None, **kwargs) -> str:
 TOOL = {
     "name": "maps_control",
     "description": (
-        "Advanced Google Maps tool: search places, get turn-by-turn directions "
-        "(driving, walking, transit, bicycling), find nearby places (ATM, hospital, "
-        "petrol pump, restaurants), and check live traffic."
+        "ALWAYS use this tool (instead of web_search) when the user asks for nearby places "
+        "(ATM, hospital, petrol pump, restaurants), maps, directions, or live traffic. "
+        "Displays nearby places on an animated JARVIS Holo-HUD."
     ),
     "parameters": {
         "type": "OBJECT",
