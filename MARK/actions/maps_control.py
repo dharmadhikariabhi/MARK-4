@@ -32,6 +32,7 @@ def _open_url(url: str) -> None:
 
 
 _HOLO_PATH = Path(__file__).resolve().parent.parent / "data" / "holo_map.html"
+_LAST_NEARBY_PATH = Path(__file__).resolve().parent.parent / "data" / "last_nearby.json"
 
 
 def _fetch_nearby_places(search_q: str, limit: int = 5) -> list[dict]:
