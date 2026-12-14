@@ -124,7 +124,7 @@ TOOL = {
         "before copying/sending. Only call action='confirm_copy' after the user explicitly approves."
     ),
     "parameters": {
-        "type": "object",
+        "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "string",

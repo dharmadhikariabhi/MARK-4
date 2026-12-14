@@ -83,7 +83,7 @@ TOOL = {
         "requested language (default: Marathi), and display it on the JARVIS Holo-HUD."
     ),
     "parameters": {
-        "type": "object",
+        "type": "OBJECT",
         "properties": {
             "target_language": {
                 "type": "string",

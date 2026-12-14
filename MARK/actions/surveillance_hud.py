@@ -108,7 +108,7 @@ TOOL = {
         "Detects and tracks all people with bounding boxes and displays the live person count."
     ),
     "parameters": {
-        "type": "object",
+        "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "string",

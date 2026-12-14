@@ -66,7 +66,7 @@ TOOL = {
         "and display it on the animated JARVIS Holo-HUD."
     ),
     "parameters": {
-        "type": "object",
+        "type": "OBJECT",
         "properties": {},
         "required": [],
     },

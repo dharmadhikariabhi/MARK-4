@@ -100,7 +100,7 @@ TOOL = {
         "action='search' to find notes by keyword, or action='delete_last' to remove the last note."
     ),
     "parameters": {
-        "type": "object",
+        "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "string",

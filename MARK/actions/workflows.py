@@ -86,7 +86,7 @@ TOOL = {
         "'coding' (VS Code + Terminal + GitHub), 'movie' (Netflix), or 'study' (Focus Pomodoro Timer)."
     ),
     "parameters": {
-        "type": "object",
+        "type": "OBJECT",
         "properties": {
             "mode": {
                 "type": "string",

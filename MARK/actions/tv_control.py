@@ -178,7 +178,7 @@ TOOL = {
         "prime video, hotstar, spotify), and youtube_search."
     ),
     "parameters": {
-        "type": "object",
+        "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "string",

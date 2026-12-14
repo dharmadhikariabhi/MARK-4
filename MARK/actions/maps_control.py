@@ -287,7 +287,7 @@ TOOL = {
         "petrol pump, restaurants), and check live traffic."
     ),
     "parameters": {
-        "type": "object",
+        "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "string",
