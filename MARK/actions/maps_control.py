@@ -205,7 +205,7 @@ def _show_holo_hud(title: str, subtitle: str, maps_url: str, places: list[dict] 
 </body>
 </html>"""
     _HOLO_PATH.write_text(html, encoding="utf-8")
-    _open_url(_HOLO_PATH.as_uri())
+    webbrowser.open(_HOLO_PATH.as_uri())
     if _SYSTEM == "Darwin":
         subprocess.Popen(["open", url])
     elif _SYSTEM == "Linux":
