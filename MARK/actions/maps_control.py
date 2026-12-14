@@ -251,11 +251,37 @@ def maps_control(
         search_q = f"{place_type} in {loc}" if loc else f"{place_type} near me"
         url = f"https://www.google.com/maps/search/?api=1&query={quote_plus(search_q)}"
         places = _fetch_nearby_places(search_q, limit=5)
+        if places:
+            _LAST_NEARBY_PATH.parent.mkdir(parents=True, exist_ok=True)
+            _LAST_NEARBY_PATH.write_text(json.dumps(places, indent=2), encoding="utf-8")
         _show_holo_hud(f"SCANNING: {place_type.upper()}", f"Target Sector: {loc or 'Local Area'}", url, places)
         if places:
             names = ", ".join(p["name"] for p in places)
             return f"Displayed nearby {place_type} on JARVIS HUD: {names}"
         return f"Launched JARVIS Holo-Map scan for {search_q}."
+
+    if action == "nearest_route":
+        places = []
+        if _LAST_NEARBY_PATH.exists():
+            try:
+                places = json.loads(_LAST_NEARBY_PATH.read_text(encoding="utf-8"))
+            except Exception:
+                places = []
+        if not places and query:
+            loc = _get_approx_location()
+            search_q = f"{query} in {loc}" if loc else f"{query} near me"
+            places = _fetch_nearby_places(search_q, limit=3)
+        if not places:
+            return "No recent nearby places found. Ask me to find nearby places first."
+        best = places[0]
+        dest = best.get("addr") or best.get("name")
+        loc = _get_approx_location()
+        params = f"destination={quote_plus(dest)}&travelmode={mode}"
+        if loc:
+            params = f"origin={quote_plus(loc)}&" + params
+        url = f"https://www.google.com/maps/dir/?api=1&{params}"
+        _open_url(url)
+        return f"Opened {mode} route to the nearest {best['name']} ({dest}) on Google Maps."
 
     if action == "traffic":
         area = query.strip()
