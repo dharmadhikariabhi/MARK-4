@@ -284,6 +284,7 @@ TOOL = {
     "description": (
         "ALWAYS use this tool (instead of web_search) when the user asks for nearby places "
         "(ATM, hospital, petrol pump, restaurants), maps, directions, or live traffic. "
+        "NEVER ask the user for their location — this tool automatically detects their city/location. "
         "Displays nearby places on an animated JARVIS Holo-HUD."
     ),
     "parameters": {
