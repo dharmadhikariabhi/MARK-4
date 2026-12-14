@@ -23,6 +23,15 @@ def _surveillance_loop() -> None:
     cv2.namedWindow(win_name, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(win_name, 960, 540)
 
+    # Exclude the surveillance window itself from screen capture on Windows (prevents mirror loop)
+    try:
+        import ctypes
+        hwnd = ctypes.windll.user32.FindWindowW(None, win_name)
+        if hwnd:
+            ctypes.windll.user32.SetWindowDisplayAffinity(hwnd, 0x00000011)  # WDA_EXCLUDEFROMCAPTURE
+    except Exception:
+        pass
+
     while _RUNNING:
         try:
             pil_img = ImageGrab.grab()
