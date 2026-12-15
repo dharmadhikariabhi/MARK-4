@@ -14,10 +14,10 @@ def _open_url(url: str) -> None:
 
 
 def find_iphone() -> str:
-    _open_url("https://www.icloud.com/find")
     return (
-        "Opened iCloud Find My in your logged-in browser. "
-        "Now use browser_control to click 'Play Sound' to ring the iPhone."
+        "Do NOT open a new tab if iCloud Find My is already open. "
+        "Use browser_control on the active Chrome tab (or go_to https://www.icloud.com/find once) "
+        "and click 'Play Sound' to ring the iPhone."
     )
 
 
