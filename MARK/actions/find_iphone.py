@@ -35,7 +35,9 @@ def run(parameters: dict, player=None, **kwargs) -> str:
 TOOL = {
     "handler": run,
     "name": "find_iphone",
-    "description": "Help locate or ring a misplaced iPhone by opening Apple iCloud Find My.",
+    "description": (
+        "Help locate or ring a misplaced iPhone. Ask the user for confirmation before ringing/opening iCloud Find My."
+    ),
     "parameters": {
         "type": "OBJECT",
         "properties": {},
